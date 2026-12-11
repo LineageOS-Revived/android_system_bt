@@ -860,6 +860,22 @@ static bool filter_incoming_event(BT_HDR *packet) {
       LOG_WARN(LOG_TAG, "%s command status event with no matching command. opcode: 0x%x", __func__, opcode);
     else if (wait_entry->status_callback)
       wait_entry->status_callback(status, wait_entry->command, wait_entry->context);
+    else if (wait_entry->complete_future) {
+      // A futured command waits for a command complete, which will never
+      // come now (e.g. the SR2351 rejects the vendor specific BLE offload
+      // query with a command status). Turn the status into a command
+      // complete with the same status (both are 6 bytes long), so the
+      // waiter gets an error instead of blocking forever.
+      uint8_t *p = packet->data;
+      p[0] = HCI_COMMAND_COMPLETE_EVT;
+      p[1] = 4;
+      p[2] = command_credits;
+      p[3] = opcode & 0xff;
+      p[4] = opcode >> 8;
+      p[5] = status;
+      event_code = HCI_COMMAND_COMPLETE_EVT; // hand the packet over below
+      future_ready(wait_entry->complete_future, packet);
+    }
 
     goto intercepted;
   }

@@ -81,6 +81,7 @@ typedef struct controller_t {
   void (*set_ble_resolving_list_max_size)(int resolving_list_max_size);
   uint8_t *(*get_local_supported_codecs)(uint8_t *number_of_codecs);
   bool (*supports_ble_offload_features)(void);
+  bool (*supports_read_encryption_key_size)(void);
 } controller_t;
 
 const controller_static_t *controller_get_static_interface();
