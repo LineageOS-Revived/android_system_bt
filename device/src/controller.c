@@ -294,7 +294,10 @@ static future_t *start_up(void) {
         &number_of_local_supported_codecs, local_supported_codecs);
   }
 
-  assert(HCI_READ_ENCR_KEY_SIZE_SUPPORTED(supported_commands));
+  // Bluetooth 2.1 controllers (e.g. the SR2351) lack this command; without
+  // it the stack cannot check the key size after an encryption change
+  if (!HCI_READ_ENCR_KEY_SIZE_SUPPORTED(supported_commands))
+    LOG_WARN(LOG_TAG, "%s controller cannot read the encryption key size", __func__);
 
   readable = true;
   return future_new_immediate(FUTURE_SUCCESS);
@@ -364,15 +367,16 @@ static uint8_t *get_local_supported_codecs(uint8_t *number_of_codecs) {
   return NULL;
 }
 
+// A controller without LE (e.g. the Bluetooth 2.1 SR2351) reports zero for
+// every LE value below instead of asserting: callers on classic paths
+// (L2CAP link setup, pairing) read them unconditionally
 static const bt_device_features_t *get_features_ble(void) {
   assert(readable);
-  assert(ble_supported);
   return &features_ble;
 }
 
 static const uint8_t *get_ble_supported_states(void) {
   assert(readable);
-  assert(ble_supported);
   return ble_supported_states;
 }
 
@@ -423,26 +427,27 @@ static bool supports_ble(void) {
 
 static bool supports_ble_privacy(void) {
   assert(readable);
-  assert(ble_supported);
   return HCI_LE_ENHANCED_PRIVACY_SUPPORTED(features_ble.as_array);
 }
 
 static bool supports_ble_packet_extension(void) {
   assert(readable);
-  assert(ble_supported);
   return HCI_LE_DATA_LEN_EXT_SUPPORTED(features_ble.as_array);
 }
 
 static bool supports_ble_connection_parameters_request(void) {
   assert(readable);
-  assert(ble_supported);
   return HCI_LE_CONN_PARAM_REQ_SUPPORTED(features_ble.as_array);
 }
 
 static bool supports_ble_offload_features(void) {
   assert(readable);
-  assert(ble_supported);
   return ble_offload_features_supported;
+}
+
+static bool supports_read_encryption_key_size(void) {
+  assert(readable);
+  return HCI_READ_ENCR_KEY_SIZE_SUPPORTED(supported_commands);
 }
 
 static uint16_t get_acl_data_size_classic(void) {
@@ -452,7 +457,6 @@ static uint16_t get_acl_data_size_classic(void) {
 
 static uint16_t get_acl_data_size_ble(void) {
   assert(readable);
-  assert(ble_supported);
   return acl_data_size_ble;
 }
 
@@ -468,7 +472,6 @@ static uint16_t get_acl_packet_size_ble(void) {
 
 static uint16_t get_ble_suggested_default_data_length(void) {
   assert(readable);
-  assert(ble_supported);
   return ble_suggested_default_data_length;
 }
 
@@ -479,19 +482,16 @@ static uint16_t get_acl_buffer_count_classic(void) {
 
 static uint8_t get_acl_buffer_count_ble(void) {
   assert(readable);
-  assert(ble_supported);
   return acl_buffer_count_ble;
 }
 
 static uint8_t get_ble_white_list_size(void) {
   assert(readable);
-  assert(ble_supported);
   return ble_white_list_size;
 }
 
 static uint8_t get_ble_resolving_list_max_size(void) {
   assert(readable);
-  assert(ble_supported);
   return ble_resolving_list_max_size;
 }
 
@@ -501,7 +501,8 @@ static void set_ble_resolving_list_max_size(int resolving_list_max_size) {
   if (resolving_list_max_size != 0) {
     assert(readable);
   }
-  assert(ble_supported);
+  if (!ble_supported)
+    return;
   ble_resolving_list_max_size = resolving_list_max_size;
 }
 
@@ -550,7 +551,8 @@ static const controller_t interface = {
   get_ble_resolving_list_max_size,
   set_ble_resolving_list_max_size,
   get_local_supported_codecs,
-  supports_ble_offload_features
+  supports_ble_offload_features,
+  supports_read_encryption_key_size
 };
 
 const controller_static_t *controller_get_static_interface() {
